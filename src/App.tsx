@@ -1,0 +1,10 @@
+import { HashRouter, Route, Routes } from 'react-router-dom'
+import { Layout } from './components/Layout'
+import { Dashboard } from './features/dashboard/Dashboard'
+import { HabitsPage } from './features/habits/HabitsPage'
+import { ResolutionDetail } from './features/resolutions/ResolutionDetail'
+import { ResolutionsPage } from './features/resolutions/ResolutionsPage'
+
+export default function App() {
+  return <HashRouter><Routes><Route element={<Layout />}><Route index element={<Dashboard />} /><Route path="resolutions" element={<ResolutionsPage />} /><Route path="resolutions/new" element={<ResolutionsPage />} /><Route path="resolutions/:id/edit" element={<ResolutionsPage />} /><Route path="resolutions/:id" element={<ResolutionDetail />} /><Route path="habits" element={<HabitsPage />} /></Route></Routes></HashRouter>
+}

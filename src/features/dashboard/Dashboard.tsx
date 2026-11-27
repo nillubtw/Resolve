@@ -1,0 +1,36 @@
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { format, parseISO } from 'date-fns'
+import { repository } from '../../data/repository'
+import type { CheckIn, Habit, ProgressEntry, Resolution } from '../../domain/types'
+import { localDateString } from '../../domain/dates'
+import { isResolutionComplete, progressPercent, totalProgress } from '../../domain/progress'
+import { ProgressBar } from '../../components/ProgressBar'
+import { ErrorMessage } from '../../components/ErrorMessage'
+
+export function Dashboard() {
+  const [resolutions, setResolutions] = useState<Resolution[]>([]); const [entries, setEntries] = useState<ProgressEntry[]>([]); const [habits, setHabits] = useState<Habit[]>([]); const [checkIns, setCheckIns] = useState<CheckIn[]>([]); const [error, setError] = useState('')
+  async function refresh() { const [r,e,h,c] = await Promise.all([repository.resolutions(), repository.entries(), repository.habits(), repository.checkIns()]); setResolutions(r); setEntries(e); setHabits(h); setCheckIns(c) }
+  useEffect(() => { void refresh().catch(() => setError('Could not load your local data. Your browser storage may be unavailable.')) }, [])
+  const today = localDateString(); const activeHabits = habits.filter(h => !h.archived); const done = (id: string) => checkIns.some(c => c.habitId === id && c.date === today)
+  async function toggle(id: string, checked: boolean) {
+    setCheckIns(current => checked ? [...current, { id: `pending-${id}-${today}`, habitId: id, date: today, createdAt: '' }] : current.filter(item => item.habitId !== id || item.date !== today))
+    try {
+      await repository.setCheckIn(id, today, checked)
+      const snapshot = await repository.checkIns()
+      await new Promise(resolve => setTimeout(resolve, checked ? 180 : 35))
+      setCheckIns(snapshot)
+    }
+    catch { await refresh(); setError('Could not save this check-in. Please try again.') }
+  }
+  const active = resolutions.filter(r => !r.archived && !isResolutionComplete(r, entries.filter(e => e.resolutionId === r.id)))
+  const completed = resolutions.filter(r => !r.archived && isResolutionComplete(r, entries.filter(e => e.resolutionId === r.id)))
+  const activeCount = resolutions.filter(r => !isResolutionComplete(r, entries.filter(e => e.resolutionId === r.id))).length
+  const displayedToday = new Date().toISOString().slice(0, 10)
+  return <section><div className="dashboard-header"><div><p className="dashboard-date">{format(parseISO(displayedToday), 'EEEE, MMMM d')}</p><h1 className="page-title">Today</h1></div><span className="status-pill">{activeCount} active resolutions</span></div>{error && <ErrorMessage>{error}</ErrorMessage>}
+    <div className="dashboard-grid"><section className="surface-panel"><div className="panel-header"><h2 className="section-title">Habits today</h2><span className="panel-kicker">{activeHabits.filter(h => done(h.id)).length} / {activeHabits.length} done</span></div><div className="panel-body">{activeHabits.length === 0 ? <p className="empty-state">No daily habits yet. <Link className="text-link" to="/habits">Add a habit</Link>.</p> : activeHabits.map(h => <label key={h.id} className={`habit-row${done(h.id) ? ' done' : ''}`}><input type="checkbox" checked={done(h.id)} onChange={e => void toggle(h.id, e.target.checked)} aria-label={`Complete ${h.title} today`} /><span>{h.title}</span></label>)}</div></section>
+    <section className="surface-panel"><div className="panel-header"><h2 className="section-title">Resolution progress</h2><Link className="text-link text-xs" to="/resolutions">View all</Link></div><div className="panel-body">{active.length === 0 ? <p className="empty-state">{completed.length ? 'All active resolutions are complete.' : <>No active resolutions yet. <Link className="text-link" to="/resolutions/new">Add a resolution</Link>.</>}</p> : active.map(r => { const total = totalProgress(entries.filter(e => e.resolutionId === r.id)); return <div key={r.id} className="resolution-row"><div className="resolution-row-top"><Link className="resolution-row-title" to={`/resolutions/${r.id}`}>{r.title}</Link><span className="resolution-row-total">{total} of {r.target} {r.unit}</span></div><ProgressBar percent={progressPercent(total, r.target)} label={`${r.title} progress`} /></div> })}
+      {completed.length > 0 && <div className="completed-section"><h3 className="section-title">Completed</h3>{completed.map(r => <div key={r.id} className="completed-row"><Link className="resolution-row-title" to={`/resolutions/${r.id}`}>{r.title}</Link><span className="status-pill"><i className="status-dot" />Complete</span></div>)}</div>}
+    </div></section></div>
+  </section>
+}
